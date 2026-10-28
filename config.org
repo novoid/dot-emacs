@@ -20157,6 +20157,204 @@ CREATED time as an active timestamp instead of a range."
 #+END_SRC
 
 
+** my-kostenstelle-*
+
+| 2026-10-28 | initial version |
+
+Coded via RISE AIR LLM!
+
+`my-kostenstelle-add' records Kostenstelle (cost centre) metadata in the
+PROPERTIES drawer of the current Org heading:
+
+:   :PROPERTIES:
+:   :Kostenstelle-Nummer:   1234-5678
+:   :Kostenstelle-Referenz: SIgu-2026-TIZULAS
+:   :Kostenstelle-Stand:    [2026-10-28 Wed]
+:   :END:
+
+Nummer and Referenz are read from the minibuffer (single-line strings),
+Stand is filled in automatically with today's inactive datestamp.
+
+`my-kostenstelle-query' is the other way round: it looks up the closest
+`Kostenstelle-Nummer' — at the current heading or at one of its parents —
+and puts it on the clipboard so it can be pasted into a form or a mail.
+Only the Nummer is mandatory, Referenz and Stand are optional and merely
+shown in the echo area.
+
+`my-kostenstelle-jump-to-property' searches the same way but jumps to the
+PROPERTIES drawer holding the definition instead, opening whatever folding
+hides it.  The invoking position is pushed onto `org-mark-ring', so
+`C-c <left>' (org-mark-ring-goto) gets you back.
+
+Load it from your init file, e.g.
+  (load "~/path/my-kostenstelle-functions.el")
+
+Requires Org 9.5 or later because of the org-fold-* API.
+
+#+BEGIN_SRC emacs-lisp
+(require 'org)
+
+(defcustom my-kostenstelle-stand-format "[%Y-%m-%d %a]"
+  "Format string used for the `Kostenstelle-Stand' inactive datestamp.
+Passed to `format-time-string'.  Weekday names are expanded in the C
+locale, so they are English like in all other Org timestamps."
+  :type 'string
+  :group 'org)
+
+;;;###autoload
+(defun my-kostenstelle-add (nummer referenz)
+  "Write Kostenstelle data into the PROPERTIES drawer of the current heading.
+NUMMER is stored in `Kostenstelle-Nummer', REFERENZ in
+`Kostenstelle-Referenz' and today's date as an inactive datestamp in
+`Kostenstelle-Stand' (see `my-kostenstelle-stand-format').
+Values of these three properties are overwritten, all other properties
+of the heading are left untouched."
+  (interactive
+   (list (read-string "Kostenstelle-Nummer: ")
+         (read-string "Kostenstelle-Referenz: ")))
+  (setq nummer (string-trim nummer)
+        referenz (string-trim referenz))
+  (save-excursion
+    (condition-case nil
+        (org-back-to-heading t)
+      (error (user-error "Point is not inside an Org heading")))
+    (let ((stand (let ((system-time-locale "C"))
+                   (format-time-string my-kostenstelle-stand-format))))
+      (org-set-property "Kostenstelle-Nummer" nummer)
+      (org-set-property "Kostenstelle-Referenz" referenz)
+      (org-set-property "Kostenstelle-Stand" stand)
+      (message "Kostenstelle %s stored for heading %S"
+               (if (string-empty-p nummer) referenz nummer)
+               (nth 4 (org-heading-components))))))
+
+(defun my-kostenstelle--value (property)
+  "Return the value of PROPERTY at the current heading, or nil.
+A property which is not set or which holds whitespace only counts as
+not set."
+  (when-let* ((value (org-entry-get nil property)))
+    (setq value (string-trim value))
+    (unless (string-empty-p value) value)))
+
+(defun my-kostenstelle--lookup ()
+  "Look for a `Kostenstelle-Nummer' at point or above.
+Point has to be at a heading.  Returns nil when neither that heading
+nor any of its parent headings carries the property, otherwise a list
+ \(NUMMER LEVELS-UP HEADLINE REFERENZ STAND).  REFERENZ and STAND are
+optional and come from the heading the NUMMER was found on."
+  (let ((levels-up 0))
+    (catch 'found
+      (while t
+        (when-let* ((nummer (my-kostenstelle--value "Kostenstelle-Nummer")))
+          (throw 'found
+                 (list nummer
+                       levels-up
+                       (nth 4 (org-heading-components))
+                       (my-kostenstelle--value "Kostenstelle-Referenz")
+                       (my-kostenstelle--value "Kostenstelle-Stand"))))
+        (unless (org-up-heading-safe)
+          (throw 'found nil))
+        (setq levels-up (1+ levels-up))))))
+
+(defun my-kostenstelle--copy-to-clipboard (string)
+  "Add STRING to the kill ring and to the system clipboard.
+Which selection `interprogram-cut-function' really fills depends on
+`select-enable-clipboard' and `select-enable-primary'."
+  (kill-new string)
+  ;; `kill-new' feeds the clipboard for the kill commands only, hence push the
+  ;; value out ourselves.  Note that `gui-select-text' takes one argument
+  ;; only, unlike the older `x-select-text'.
+  (when interprogram-cut-function
+    (funcall interprogram-cut-function string)))
+
+(defun my-kostenstelle--drawer-line (property)
+  "Return the position of the line declaring PROPERTY in the current entry.
+Point has to be at a heading carrying PROPERTY.  A drawer which is
+folded on its own, the way `org-fold-hide-drawer-all' does it, is
+opened again.  When the line cannot be located the position of the
+heading itself is returned.  Point is left somewhere inside the entry."
+  (org-back-to-heading t)
+  (let ((end (save-excursion (org-end-of-subtree t t))))
+    (when (re-search-forward "^[ \t]*:PROPERTIES:[ \t]*$" end t)
+      ;; Opening a folded drawer has to be done at its opening line.
+      (org-fold-hide-drawer-toggle 'off t))
+    (if (re-search-forward
+         (concat "^[ \t]*:" (regexp-quote property) ":[ \t]*") end t)
+        (match-beginning 0)
+      (org-back-to-heading t))))
+
+;;;###autoload
+(defun my-kostenstelle-query ()
+  "Copy the `Kostenstelle-Nummer' valid at point to the clipboard.
+The search starts at the heading point is on and walks up the outline
+until a heading with a `Kostenstelle-Nummer' property is found, so an
+inherited value is used as long as the current heading does not define
+one itself.  `Kostenstelle-Referenz' and `Kostenstelle-Stand' are
+optional; when the heading which carries the Nummer holds them too,
+they are shown in the echo area.  Returns the number that was copied.
+Signal an error when no Kostenstelle is defined anywhere above point.
+See also `my-kostenstelle-jump-to-property'."
+  (interactive)
+  (unless (derived-mode-p 'org-mode)
+    (user-error "Not an Org-mode buffer"))
+  (let ((hit
+         (save-excursion
+           (condition-case nil
+               (org-back-to-heading t)
+             (error (user-error "Point is not inside an Org heading")))
+           (my-kostenstelle--lookup))))
+    (unless hit
+      (user-error
+       "No `Kostenstelle-Nummer' property in this heading or any parent heading"))
+    (let ((nummer (nth 0 hit))
+          (levels-up (nth 1 hit))
+          (headline (nth 2 hit))
+          (referenz (nth 3 hit))
+          (stand (nth 4 hit)))
+      (my-kostenstelle--copy-to-clipboard nummer)
+      (message "Kostenstelle-Nummer %s copied to clipboard%s%s"
+               nummer
+               (concat (and referenz (format "  Referenz: %s" referenz))
+                       (and stand (format "  Stand: %s" stand)))
+               (if (zerop levels-up)
+                   ""
+                 (format "  [inherited from heading %d level(s) up: %s]"
+                         levels-up headline)))
+      nummer)))
+
+;;;###autoload
+(defun my-kostenstelle-jump-to-property ()
+  "Jump to the drawer defining the `Kostenstelle-Nummer' valid at point.
+The heading is looked up exactly as in `my-kostenstelle-query', but
+instead of copying the number, every folding which hides the
+definition is opened and point is put on the `:Kostenstelle-Nummer:'
+line.  The position this command was called from is pushed onto
+`org-mark-ring', so \\[org-mark-ring-goto] jumps back to it."
+  (interactive)
+  (unless (derived-mode-p 'org-mode)
+    (user-error "Not an Org-mode buffer"))
+  (condition-case nil
+      (org-back-to-heading t)
+    (error (user-error "Point is not inside an Org heading")))
+  (let ((origin (point))
+        (hit (my-kostenstelle--lookup)))
+    (unless hit
+      (user-error
+       "No `Kostenstelle-Nummer' property in this heading or any parent heading"))
+    (org-mark-ring-push origin)
+    (org-fold-show-context)
+    (org-fold-show-entry)
+    (goto-char (my-kostenstelle--drawer-line "Kostenstelle-Nummer"))
+    (recenter)
+    (message "Kostenstelle-Nummer %s defined in heading %S%s"
+             (nth 0 hit)
+             (nth 2 hit)
+             (if (zerop (nth 1 hit))
+                 ""
+               (format " (%d level(s) up)" (nth 1 hit))))))
+
+; (provide 'my-kostenstelle-functions)
+#+END_SRC
+
 * hydra
 
 [[https://github.com/abo-abo/hydra][Hydra]] is a method to customize personal and visual menus to summarize
