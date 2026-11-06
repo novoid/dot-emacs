@@ -20355,6 +20355,84 @@ line.  The position this command was called from is pushed onto
 ; (provide 'my-kostenstelle-functions)
 #+END_SRC
 
+** my-convert-headings-to-bold
+
+| [2026-11-06 Fri] | made via LLM |
+
+Provides `my-convert-headings-to-bold', which converts all Org headings
+in the marked region into plain-text bold lines (*like this*).
+
+What it does:
+ - Signals an error when no region is marked.
+ - Removes all :PROPERTIES: drawers including their content.
+ - Converts every heading line "* Heading" to a bold line "*Heading*",
+   keeping subtree indentation (2 spaces per heading level) so the
+   structure stays visible.
+ - Ensures there is an empty line before and after each converted
+   heading so it stands out.
+ - Leaves the rest of the region unchanged.
+
+Put this file on your `load-path' and add to your init file:
+
+    (require 'my-convert-headings-to-bold)
+
+Then mark a region in an Org buffer and run M-x my-convert-headings-to-bold.
+
+#+BEGIN_SRC emacs-lisp
+(require 'org)
+
+(defun my-convert-headings-to-bold (begin end)
+  "Convert Org headings in the region to bold lines.
+Operates on the region between BEGIN and END (the marks when called
+interactively).
+
+Steps:
+1. Signal an error when no region is active.
+2. Delete all :PROPERTIES: ... :END: drawers including their content.
+3. Rewrite every heading as a bold line, keeping subtree indentation
+   (2 spaces per heading level) so the structure stays visible.
+4. Make sure each converted bold line has an empty line before and
+   after it.
+Everything else in the region is left unchanged."
+  (interactive (if (use-region-p)
+                   (list (region-beginning) (region-end))
+                 (user-error "No region marked")))
+  (save-excursion
+    ;; `end' must stay correct while the function inserts and deletes
+    ;; text, so turn it into a marker.
+    (setq end (set-marker (make-marker) end))
+    (goto-char begin)
+    ;; 1. Remove all property drawers within the region.
+    (while (re-search-forward "^[ \t]*:PROPERTIES:[ \t]*\n\
+\\(?:[ \t]*:[^\n]+:.*\n\\)*?[ \t]*:END:[ \t]*\n?" end t)
+      (replace-match ""))
+    ;; 2. Convert headings to bold lines and make them stand out.
+    (goto-char begin)
+    (while (re-search-forward "^\\([ \t]*\\)\\(\\*+\\)[ \t]+\\(.*\\)$" end t)
+      (let ((level (length (match-string 2)))
+            (text (org-trim (or (match-string 3) ""))))
+        (unless (string-empty-p text)
+          (replace-match (concat (make-string (* 2 (1- level)) ?\s)
+                                 "*" text "*")
+                         nil t)
+          ;; Empty line after the converted line.
+          (save-excursion
+            (end-of-line)
+            (forward-line 1)
+            (unless (or (eobp) (looking-at-p "$"))
+              (open-line 1)))
+          ;; Empty line before the converted line.
+          (save-excursion
+            (beginning-of-line)
+            (unless (= (point) (point-min))
+              (forward-line -1)
+              (unless (looking-at-p "$")
+                (open-line 1)))))))))
+
+;;(provide 'my-convert-headings-to-bold)
+
+#+END_SRC
+
 * hydra
 
 [[https://github.com/abo-abo/hydra][Hydra]] is a method to customize personal and visual menus to summarize
