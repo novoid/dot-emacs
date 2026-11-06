@@ -11451,6 +11451,7 @@ Do *not* use =org-link-abbrev-alist= for defining links that are handled via fun
           ("TIGW" . ,(concat my-business-sd-server "/browse/TIGW-%s"))
           ("gISMS" . ,(concat my-business-gjira-server "/browse/ISMS-%s"))
           ("CMP" . ,(concat my-business-sd-server "/browse/CMP-%s"))
+          ("CMS" . ,(concat my-business-jira-server "/browse/CMS-%s"))
           ("SMS" . ,(concat my-business-jira-server "/browse/SMS-%s"))
           ("SDSIEMOC" . ,(concat my-business-jira-server "/browse/SDSIEMOC-%s"))
           ("VTLOGMON" . ,(concat my-business-jira-server "/browse/VTLOGMON-%s"))
