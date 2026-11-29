@@ -14761,7 +14761,8 @@ Customized «scrartcl»
 
 «rise»
 - 2019-12-16
-#+BEGIN_SRC emacs-lisp
+- [2026-11-28 Sat] I switched to a sty file approach: id:2026-11-24-RISE-AIR-Org-mode-LaTeX-Export-Einstellungen
+#+BEGIN_SRC emacs-lisp :tangle no
     (add-to-list 'org-latex-classes
                  '("rise"
                    "\\documentclass\[a4paper,parskip=half,11pt,headinclude=false,footinclude=false\]\{scrartcl\}
