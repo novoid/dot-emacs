@@ -14729,7 +14729,7 @@ Customized «scrartcl»
 
 «detego»
 - 2017-09-13:
-#+BEGIN_SRC emacs-lisp
+#+BEGIN_SRC emacs-lisp :tangle no
     (add-to-list 'org-latex-classes
                  '("detego"
                    "\\documentclass\[a4paper,parskip=half,11pt,headinclude=false,footinclude=false\]\{scrartcl\}
