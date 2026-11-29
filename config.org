@@ -7369,12 +7369,13 @@ The replacement table is taken from [[http://ergoemacs.org/emacs/elisp_replace_h
   (defun cliplink-decode-content-and-return-orgmode-link-of-title (buffer url content)
     (let* (;; Decoding the content from UTF-8.
            (decoded-content (decode-coding-string content 'utf-8))
-           ;; Extrating and preparing the title.
+           ;; Extrating and preparing the title (falls back to the URL
+           ;; when the page has no <title>).
            (title (my-cliplink-format-and-trim-title
-                   (extract-title-from-html decoded-content))))
-      ;; Inserting org-link.
+                   (or (extract-title-from-html decoded-content) url))))
+      ;; Inserting org-link; escaping brackets within the URL.
       (with-current-buffer buffer
-        (insert (format "[[%s][%s]]" url title)))))
+        (insert (format "[[%s][%s]]" (org-link-escape url) title)))))
 #+END_SRC
 
 =my-insert-orgmode-url-from-clipboard ()=
@@ -7422,16 +7423,17 @@ from: http://www.opensubscriber.com/message/help-gnu-emacs@gnu.org/14332449.html
     (let ((title))
       (with-current-buffer (url-retrieve-synchronously url)
         (goto-char (point-min))
-        (re-search-forward "<title>\\([^<]*\\)</title>" nil t 1)
-        (setq title (match-string 1))
+        (setq title (and (re-search-forward "<title>\\([^<]*\\)</title>" nil t 1)
+                         (match-string 1)))
         (goto-char (point-min))
         (re-search-forward "charset=\\([-0-9a-zA-Z]*\\)" nil t 1)
-        (string-replace "&nbsp;" " "
+        ;; returns nil when the page has no <title>
+        (and title (string-replace "&nbsp;" " "
                         ;;(decode-coding-string title (intern (match-string 1)))
                         ;; following line fixes charset issues from
                         ;; previous line:
                         (decode-coding-string title 'utf-8)
-                        ))
+                        )))
       )
     )
 
@@ -7461,10 +7463,12 @@ Adapted code from: http://ergoemacs.org/emacs/elisp_html-linkify.html"
             (url (buffer-substring-no-properties p1 p2))
             )
         ;; retrieve title
-        (let ((title (my-cliplink-format-and-trim-title (replace-regexp-in-string "\n" " • " (my-www-get-page-title url)))))
+        ;; title falls back to the URL when the page has no <title>
+        (let ((title (my-cliplink-format-and-trim-title (replace-regexp-in-string "\n" " • " (or (my-www-get-page-title url) url)))))
           ;;(message (concat "title is: " title))
           ;;(setq url (replace-regexp-in-string "&" "&amp;" url))
-          (let ((resultLinkStr (concat "[[" url "][" title "]]")))
+          ;; org-link-escape: brackets within the URL must not end the link
+          (let ((resultLinkStr (concat "[[" (org-link-escape url) "][" title "]]")))
             ;; delete url and insert the link
             (delete-region p1 p2)
             (insert resultLinkStr)
