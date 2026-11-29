@@ -14592,10 +14592,10 @@ Add bibtex to pdf export method:
 #+BEGIN_SRC emacs-lisp
 (when (my-eval-if-binary-or-warn "pdflatex")
    (setq org-latex-pdf-process
-      '("pdflatex -interaction nonstopmode -output-directory %o %f"
+      '("%latex -interaction nonstopmode -output-directory %o %f"
         "bibtex %b"
-        "pdflatex -interaction nonstopmode -output-directory %o %f"
-        "pdflatex -interaction nonstopmode -output-directory %o %f"))
+        "%latex -interaction nonstopmode -output-directory %o %f"
+        "%latex -interaction nonstopmode -output-directory %o %f"))
 )
 #+END_SRC
 
@@ -14831,6 +14831,24 @@ END of LaTeX class definitions
 #+BEGIN_SRC emacs-lisp
    );; with-eval-after-load
 );; if pdflatex is found
+#+END_SRC
+
+*** Business (luaLa)TeX export style
+
+| [2026-11-29 Sun] | setup with help of AI |
+
+Personal setup instructions with sty file, font, ... → id:2026-11-24-RISE-LaTeX-Export-Einstellungen
+
+Required witin the sub-heading for export:
+#+BEGIN_EXAMPLE
+:EXPORT_LATEX_CLASS: rise
+#+END_EXAMPLE
+
+#+BEGIN_SRC emacs-lisp :results none
+; TEST: (load (expand-file-name "~/.emacs.d/bin/rise-ci-lualatex-export/rise-elisp.el") t)
+; OLD: (load (expand-file-name (concat my-user-emacs-directory "bin/rise-ci-lualatex-export/rise-elisp.el") t))
+  (with-eval-after-load 'ox-latex
+    (load (concat my-user-emacs-directory "bin/rise-ci-pdf-export/rise-ci-pdf-export.el") t))
 #+END_SRC
 
 *** htmlize
