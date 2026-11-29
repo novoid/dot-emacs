@@ -7478,13 +7478,37 @@ Adapted code from: http://ergoemacs.org/emacs/elisp_html-linkify.html"
 
 required for =my-add-description()=: adding descriptions to Org-mode id-links:
 
+- 2026-11-29: =my-org-sanitize-link-description()= removes all link syntax
+  (bracket, angle and plain links; stray brackets) from the heading
+  title. Otherwise, a heading title containing a link resulted in nested
+  links like =[[id:a][foo [[id:b][bar]]]]=.
+
 #+BEGIN_SRC emacs-lisp
+(defun my-org-sanitize-link-description (s)
+  "Return S without any Org link syntax so it can be used as a link description.
+[[link][desc]] → desc, [[link]] → link, <type:path> and type:path → path
+\(leading // dropped), remaining [ ] → { }."
+  (let ((case-fold-search nil)
+        (result (org-link-display-format s)))
+    (dolist (re (list org-link-angle-re org-link-plain-re))
+      (setq result
+            (replace-regexp-in-string
+             re (lambda (m)
+                  (string-match re m)
+                  (replace-regexp-in-string "\\`//" "" (match-string 2 m)))
+             result t t)))
+    (setq result (replace-regexp-in-string "\\[" "{" result t t))
+    (setq result (replace-regexp-in-string "\\]" "}" result t t))
+    (straight-string result)))
+
 (defun my-get-heading-title-of-id-link-at-point ()
 "when point is on an id: link, it returns the heading title of that referred heading.
+ Link syntax within the title is removed to avoid nested links.
  FIXXME: check if there is a link at point"
   (save-excursion
     (org-open-at-point);; visit id link under point
-    (nth 4 (org-heading-components));; retrieve heading title
+    (my-org-sanitize-link-description
+     (nth 4 (org-heading-components)));; retrieve heading title without links
   );save-excursion
 )
 
